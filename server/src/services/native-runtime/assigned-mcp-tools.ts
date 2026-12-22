@@ -256,6 +256,11 @@ function sanitizeAssignedToolSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+// Keep generated names <= 50 characters so runners that prepend a server prefix
+// (e.g. Antigravity's 14-char `mcp_paperclip_`) stay within the 64-char provider
+// function-name limit (#24490). Fixed parts: "app_" (4) + "_" (1) + digest (12) = 17.
+const ASSIGNED_TOOL_NAME_MAX_READABLE = 33;
+
 export function assignedToolName(name: string): string {
   const cached = assignedToolNameCache.get(name);
   if (cached !== undefined) {
@@ -264,9 +269,23 @@ export function assignedToolName(name: string): string {
     return cached;
   }
   const separator = name.lastIndexOf(":");
-  const readable = separator >= 0
-    ? `${sanitizeAssignedToolSegment(name.slice(0, separator)).slice(0, 20) || "tool"}_${sanitizeAssignedToolSegment(name.slice(separator + 1)).slice(-26) || "action"}`
-    : sanitizeAssignedToolSegment(name).slice(0, 47) || "tool";
+  let readable: string;
+  if (separator >= 0) {
+    const left = sanitizeAssignedToolSegment(name.slice(0, separator)).slice(0, 20) || "tool";
+    const right = sanitizeAssignedToolSegment(name.slice(separator + 1)).slice(-26) || "action";
+    const combined = `${left}_${right}`;
+    if (combined.length <= ASSIGNED_TOOL_NAME_MAX_READABLE) {
+      readable = combined;
+    } else {
+      const maxRight = Math.min(right.length, 24);
+      const maxLeft = Math.max(4, ASSIGNED_TOOL_NAME_MAX_READABLE - 1 - maxRight);
+      const trimmedLeft = left.slice(0, maxLeft).replace(/_+$/g, "") || "tool";
+      const trimmedRight = right.slice(-maxRight).replace(/^_+/g, "") || "action";
+      readable = `${trimmedLeft}_${trimmedRight}`.slice(0, ASSIGNED_TOOL_NAME_MAX_READABLE);
+    }
+  } else {
+    readable = sanitizeAssignedToolSegment(name).slice(0, ASSIGNED_TOOL_NAME_MAX_READABLE) || "tool";
+  }
   const digest = createHash("sha256").update(name).digest("hex").slice(0, 12);
   const result = `app_${readable}_${digest}`;
   if (name.length <= ASSIGNED_TOOL_NAME_CACHE_MAX_KEY_LENGTH) {

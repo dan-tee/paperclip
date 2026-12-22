@@ -9,7 +9,7 @@ import { withRunExecutionTiming } from "../execution-preparation-timing.js";
 import { ToolGatewayHttpError, toolResultErrorDetails, toolResultErrorMessage, type ToolGatewayDescriptor, type ToolGatewayService } from "../tool-gateway.js";
 import {
   ASSIGNED_SCHEMA_ADMISSION_CACHE_ENTRIES, ASSIGNED_SCHEMA_LISTING_BUDGET_BYTES, assignedSchemaAdmissionCacheSize,
-  createAssignedMcpTools, getAssignedMcpGateway, PAPERCLIP_REFUSAL_MAX_CHARACTERS, registerAssignedMcpGateway,
+  assignedToolName, createAssignedMcpTools, getAssignedMcpGateway, PAPERCLIP_REFUSAL_MAX_CHARACTERS, registerAssignedMcpGateway,
   RUNNER_TOOL_DESCRIPTION_MAX_BYTES,
 } from "./assigned-mcp-tools.js";
 import { admitToolInputSchema, runnerCodexDynamicToolsFit } from "../../vendor/paperclip-runner/index.js";
@@ -953,5 +953,23 @@ describe("assigned MCP runner tools", () => {
       parameters: { q: "from-t1" },
     });
     assigned.close();
+  });
+
+  it("keeps assignedToolName within 50 characters while preserving uniqueness", () => {
+    const names = [
+      "mcp_app_gallery_github:get_me",
+      "mcp_app_gallery_github:actions_list",
+      "mcp_app_gallery_github:create_branch",
+      "mcp_app_gallery_github:get_file_contents",
+      "mcp_app_gallery_github:create_pull_request",
+      "mcp_app_gallery_github:very_long_action_name_exceeding_all_limits",
+      "single_very_long_tool_name_without_a_colon_separator_at_all",
+    ];
+    const generated = names.map(name => assignedToolName(name));
+    for (const out of generated) {
+      expect(out.length).toBeLessThanOrEqual(50);
+      expect(out).toMatch(/^app_[a-zA-Z0-9_]+_[0-9a-f]{12}$/);
+    }
+    expect(new Set(generated).size).toBe(names.length);
   });
 });
